@@ -16,6 +16,8 @@ The design intentionally avoids a service API. The filesystem is the transport b
 - `ci/`: scripts for computing versions, computing ldflags, and publishing binaries into a depot.
 - `cmd/push`: CLI and daemon.
 - `internal/config`: config loading, defaults, and validation.
+- `internal/depot`: hashing and file replacement shared by the commands that publish.
+- `internal/feed`: the GitHub feed, with its own config, verification and depot publishing.
 - `internal/platform`: `GOOS-GOARCH` platform detection.
 - `internal/sync`: depot reading, latest resolution, installation, manifests, and status/listing helpers.
 
@@ -34,9 +36,9 @@ The design intentionally avoids a service API. The filesystem is the transport b
           myapp.exe
 ```
 
-The build directory is keyed by short commit SHA for CI builds, or by short content hash for `push vendor` builds. `latest` contains an identity string `{short}.{unix_epoch}`. The daemon extracts the short prefix and reads `{depot}/{name}/builds/{short}/{platform}/`.
+The build directory is keyed by short commit SHA for CI builds, or by short content hash for `push vendor` and `push feed` builds. `latest` contains an identity string `{short}.{unix_epoch}`. The daemon extracts the short prefix and reads `{depot}/{name}/builds/{short}/{platform}/`.
 
-`build.json` stores commit or vendor metadata used by `push list` and status output.
+`build.json` stores commit, vendor or feed metadata used by `push list` and status output.
 
 ## Agent config
 
@@ -78,6 +80,7 @@ push daemon                    sync continuously
 push list [name]               list configured builds or versions
 push status                    show local/depot state
 push vendor <binary> <name>    stage a local binary into the depot
+push feed --config FILE        import GitHub CI builds and releases into a depot, once
 push version                   show build metadata
 ```
 
@@ -97,6 +100,10 @@ A single `deploy.sh` invocation publishes one platform correctly. Running concur
 ## Vendoring
 
 `push vendor` stages a local binary using the same depot shape. The binary content hash becomes the build identity, making repeat vendoring idempotent. The platform is detected from the vendoring host, so vendoring should run on the platform that the binary is meant to serve.
+
+## Feeding from GitHub
+
+`push feed` publishes builds that GitHub made into the same depot shape, under a content hash. It is a one-shot command for a scheduler on one host that can write the depot, and it reads a publisher config of its own rather than the agent config above. Clients need nothing new. See [feeding a depot from GitHub](feed.md).
 
 ## Host integration
 

@@ -47,6 +47,7 @@ push list               list configured builds
 push list <name>        list available versions for one build
 push status             show sync status for all builds
 push vendor <bin> <name> stage a local binary into the depot
+push feed --config FILE  import GitHub CI builds and releases into a depot, once
 push version            show build/version information
 ```
 
@@ -82,6 +83,10 @@ Publishers write artifacts in this structure:
 ```
 
 The agent detects its own platform string, such as `linux-amd64` or `windows-amd64`, and reads from the matching platform directory. Everything in the platform directory is copied to the configured `install_path`.
+
+## Feeding a Depot from GitHub
+
+A project that builds on GitHub can still reach a private depot. `push feed --config FILE` runs on one machine that can write the depot, takes the newest successful CI build and the latest published release, verifies them and publishes each under its own name. Nothing reaches in from GitHub. Run it from a timer, and point each machine at the name it should follow. See [docs/current/feed.md](docs/current/feed.md) for the config and what a project has to supply.
 
 ## Build Library
 

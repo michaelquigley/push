@@ -159,6 +159,10 @@ Use the stamp check for every binary passed to `deploy.sh`. A representative bin
         run: _push/ci/deploy.sh tool-a tool-b
 ```
 
+## Building on GitHub for a private depot
+
+A public workflow that cannot reach the depot leaves an artifact instead of running `deploy.sh`, and `push feed` collects it. The archive and `build.json` it must supply are in [docs/current/feed.md](../docs/current/feed.md).
+
 ## Adaptation notes
 
 - Keep frontend, system dependency, and CGO setup steps exactly where the project needs them.

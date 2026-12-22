@@ -51,20 +51,20 @@ func LoadFrom(path string) (*Config, error) {
 
 	// expand tildes
 	var err error
-	cfg.StateDir, err = expandTilde(cfg.StateDir)
+	cfg.StateDir, err = ExpandTilde(cfg.StateDir)
 	if err != nil {
 		return nil, fmt.Errorf("expanding state_dir: %w", err)
 	}
-	cfg.Depot, err = expandTilde(cfg.Depot)
+	cfg.Depot, err = ExpandTilde(cfg.Depot)
 	if err != nil {
 		return nil, fmt.Errorf("expanding depot: %w", err)
 	}
-	cfg.InstallPath, err = expandTilde(cfg.InstallPath)
+	cfg.InstallPath, err = ExpandTilde(cfg.InstallPath)
 	if err != nil {
 		return nil, fmt.Errorf("expanding install_path: %w", err)
 	}
 	for i := range cfg.Builds {
-		cfg.Builds[i].InstallPath, err = expandTilde(cfg.Builds[i].InstallPath)
+		cfg.Builds[i].InstallPath, err = ExpandTilde(cfg.Builds[i].InstallPath)
 		if err != nil {
 			return nil, fmt.Errorf("expanding install_path for '%s': %w", cfg.Builds[i].Name, err)
 		}
@@ -132,9 +132,9 @@ func LoadBuildMeta(path string) (*BuildMeta, error) {
 	return meta, nil
 }
 
-// expandTilde replaces a leading ~/ with the user's home directory. On Windows, the path is
+// ExpandTilde replaces a leading ~/ with the user's home directory. On Windows, the path is
 // returned unchanged because Windows configs use explicit paths.
-func expandTilde(path string) (string, error) {
+func ExpandTilde(path string) (string, error) {
 	if path == "" {
 		return path, nil
 	}

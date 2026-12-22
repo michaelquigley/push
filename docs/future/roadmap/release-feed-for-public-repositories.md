@@ -1,8 +1,11 @@
 ---
 title: release feed for public repositories
-state: researching
+state: evaluating
 created: 2026-11-11
 tags: [feature]
+log:
+  - stamp: 2026-12-22
+    note: built as `push feed`, for CI builds as well as releases — docs/current/feed.md describes it and wins over the shape below. Scheduling it is push-hq's.
 ---
 
 Projects hosted on GitHub reach the fleet depot only by hand today: someone downloads a release artifact and runs `push vendor`, as the HQ vendoring procedure describes. Add a feed that does it unattended: watch a configured list of GitHub repositories for published releases, fetch the platform's artifact, verify it, and stage it into the depot the way `push vendor` does.

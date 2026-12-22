@@ -45,8 +45,10 @@ The command copies the binary byte-for-byte. It does not stamp or modify the bin
     {short}/
       build.json
       linux-amd64/
-        {basename of binaryPath}
+        {depotName}
 ```
+
+The binary is stored under the depot name, whatever the source file is called, and that is the filename machines install. `push vendor ./mega mega-local` installs `mega-local`.
 
 The platform directory is detected from the host running `push vendor`, not from the binary. Run vendoring on the target platform unless you are deliberately publishing for the vendoring host's platform.
 

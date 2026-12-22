@@ -1,17 +1,15 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/michaelquigley/df/dl"
+	"github.com/michaelquigley/push/internal/depot"
 	"github.com/michaelquigley/push/internal/platform"
 	"github.com/spf13/cobra"
 )
@@ -67,7 +65,7 @@ func (c *vendorCmd) run(_ *cobra.Command, args []string) error {
 	}
 
 	// hash the binary
-	fullHash, err := hashBinary(binaryPath)
+	fullHash, err := depot.HashFile(binaryPath)
 	if err != nil {
 		return fmt.Errorf("hashing '%s': %w", binaryPath, err)
 	}
@@ -84,16 +82,9 @@ func (c *vendorCmd) run(_ *cobra.Command, args []string) error {
 		}
 	}
 
-	// create platform directory
-	plat := platform.Detect()
-	platDir := filepath.Join(cfg.Depot, depotName, "builds", short, plat)
-	if err := os.MkdirAll(platDir, 0755); err != nil {
-		return fmt.Errorf("creating platform directory: %w", err)
-	}
-
-	// atomic copy into platform directory
-	dstPath := filepath.Join(platDir, depotName)
-	if err := atomicCopy(binaryPath, dstPath); err != nil {
+	// atomic copy into platform directory, under the depot name
+	dstPath := filepath.Join(cfg.Depot, depotName, "builds", short, platform.Detect(), depotName)
+	if err := depot.CopyBinary(binaryPath, dstPath); err != nil {
 		return fmt.Errorf("copying binary: %w", err)
 	}
 	dl.Infof("installed '%s' to '%s'", binaryPath, dstPath)
@@ -148,57 +139,5 @@ func (c *vendorCmd) run(_ *cobra.Command, args []string) error {
 	}
 	dl.Infof("updated '%s' to '%s'", latestPath, identity)
 
-	return nil
-}
-
-// hashBinary returns the hex-encoded SHA-256 hash of the file at path.
-func hashBinary(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
-// atomicCopy copies src to dst using a temp file + rename pattern, setting mode 0755.
-func atomicCopy(src, dst string) error {
-	srcFile, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer srcFile.Close()
-
-	tmp, err := os.CreateTemp(filepath.Dir(dst), ".push-vendor-*")
-	if err != nil {
-		return err
-	}
-	tmpPath := tmp.Name()
-	defer func() {
-		if tmpPath != "" {
-			os.Remove(tmpPath)
-		}
-	}()
-
-	if _, err := io.Copy(tmp, srcFile); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-
-	if err := os.Chmod(tmpPath, 0755); err != nil {
-		return err
-	}
-
-	if err := os.Rename(tmpPath, dst); err != nil {
-		return err
-	}
-	tmpPath = "" // prevent deferred cleanup
 	return nil
 }

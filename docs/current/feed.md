@@ -1,0 +1,97 @@
+# feeding a depot from GitHub
+
+`push feed --config FILE` brings a public project's GitHub builds into a push depot. It polls every configured source once and exits, so a scheduler decides how often. It needs one machine that can write the depot and reach GitHub. Nothing on GitHub needs to know the depot exists, and the machines that install from it need no GitHub access.
+
+It imports one binary per project, for Linux amd64.
+
+## Config
+
+The publisher has a config of its own. It is not the one `push sync` and `push daemon` read, so `--config` is required.
+
+```yaml
+depot: /mnt/push
+github_token_file: /etc/push/github-token
+feeds:
+  - repository: michaelquigley/mega
+    workflow: ci.yml
+    binary: mega
+    ci: mega-ci
+    release: mega-release
+```
+
+- `depot`: the depot root. It must exist. The feed never creates it, since a missing one is probably an unmounted one.
+- `github_token_file`: a file holding a token with Actions read access to the repositories. Only `ci` sources use it, because GitHub asks for authentication to download an artifact even from a public repository.
+- `repository`: `owner/name`.
+- `workflow`: the workflow's filename. Needed with `ci`.
+- `binary`: the stem of the artifact's name, the program inside the archive and the filename that clients install.
+- `ci` and `release`: the depot entry each source publishes into. Give one or both. No entry may appear twice in the file.
+
+A leading `~/` is expanded in `depot` and `github_token_file`.
+
+A machine follows one source by naming its entry in the ordinary config. Both install the same filename, so choose one for a given `install_path`:
+
+```yaml
+builds:
+  - name: mega-ci
+    install_path: ~/bin
+```
+
+## What each source takes
+
+The two sources are independent. One never fills in for the other.
+
+**`ci`** takes the highest numbered successful run of the workflow that supplied a build for a push to `main` or a `v*` tag. Only the run number decides. A tag has no priority over `main`, even on the same commit, and neither a late finish nor a rerun matters. Runs without the artifact are skipped, as are runs for pull requests, forks and other branches. If the highest run's artifact has expired, is ambiguous or fails a check, the source stops there for this poll and does not fall back to an older run.
+
+GitHub returns at most the 1,000 newest successful push runs of a workflow, on every branch together. A build older than those is not found.
+
+GitHub lists a branch and a tag by the same bare name, so a branch whose name starts with `v` is looked at as a possible tag. Without the artifact it is skipped like any other. If it supplies one, the build's `ref` gives it away, and that failed check stops the poll. A project should keep the artifact only for `main` and `v*` tags.
+
+**`release`** takes the release GitHub marks Latest. A draft, a prerelease or a tag alone never counts. It asks GitHub without the token, so an expired token stops `ci` sources only.
+
+Before the first release or the first CI build, the source says it is waiting. That is not a failure.
+
+## What a project supplies
+
+- An Actions artifact named `<binary>-linux-amd64`, holding `<binary>-linux-amd64.tar.gz`. For releases, an asset named `<binary>-<tag>-linux-amd64.tar.gz`.
+- In that archive, at the root, the program as `<binary>` and a `build.json`. Other files are ignored.
+
+```json
+{"version":"v0.1.4","commit":"<full commit>","ref":"refs/tags/v0.1.4","target":"linux/amd64"}
+```
+
+`version` is what the program says of itself, as [ci/ldflags.sh](../../ci/ldflags.sh) stamped it. `ref` is the full `GITHUB_REF`. A build of `main` can carry a tag's version when the tag is on the same commit, and `ref` is what tells them apart.
+
+## What is checked
+
+The downloaded program is never run. The feed checks that:
+
+- the download matches the SHA-256 digest GitHub publishes for it;
+- the archive has exactly one regular file under each of the two names;
+- the target is `linux/amd64` and the commit is a full one;
+- the recorded version starts with `v` and is not marked `[developer build]`;
+- `ref` is the one the run or release was for, and a tag's name equals the version;
+- a CI build's commit is the run's.
+
+This trusts the project's own CI to have recorded the version truthfully.
+
+## What is published
+
+```text
+mega-ci/
+  latest
+  builds/<first 8 of the program's sha-256>/
+    build.json
+    linux-amd64/mega
+```
+
+The depot's `build.json` carries the verified fields, the GitHub page the build came from as `source`, and `run_number` or `asset_id`. The next poll reads that record through `latest` to know what it already has. A new run with the same bytes replaces the record only, so clients do not reinstall. Each entry keeps its last five builds. Entries the config does not name are never touched.
+
+Run numbers belong to one workflow. When a project's workflow file or repository is renamed, its numbers may start again below the published one, and the entry would then stand still. Feed the new workflow into a new entry.
+
+## When it fails
+
+A source that fails leaves its last good build in place and does not stop the others. Each has two minutes for everything it asks of GitHub. The error is logged, and the command exits non-zero once every source has been tried. The next poll starts over.
+
+The one exception is removing old builds, which comes last. If that fails, the source is reported as failed, but its new build is already published and stays.
+
+The feed does not take a lock. Let one scheduler run it, one poll at a time.
