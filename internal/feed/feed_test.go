@@ -197,7 +197,7 @@ func pack(t *testing.T, entries ...entry) []byte {
 	return buf.Bytes()
 }
 
-// build is an archive as mega's ci/archive.sh packs it.
+// build is an archive as ci/archive.sh packs it.
 func build(t *testing.T, body, version, commit, ref string) []byte {
 	return pack(t, file("tool", body), file("README.md", "read me"), file("build.json", record(version, commit, ref)))
 }
@@ -277,7 +277,7 @@ func (c *client) wantInstalled(t *testing.T, body string, updated bool) {
 	got, err := os.ReadFile(path)
 	check(t, err)
 	if string(got) != body {
-		t.Errorf("installed '%s', want '%s'", got, body)
+		t.Errorf("installed '%s', want '%s'", digest(got), digest([]byte(body)))
 	}
 	info, err := os.Stat(path)
 	check(t, err)

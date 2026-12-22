@@ -161,7 +161,75 @@ Use the stamp check for every binary passed to `deploy.sh`. A representative bin
 
 ## Building on GitHub for a private depot
 
-A public workflow that cannot reach the depot leaves an artifact instead of running `deploy.sh`, and `push feed` collects it. The archive and `build.json` it must supply are in [docs/current/feed.md](../docs/current/feed.md).
+Run `_push/ci/archive.sh BINARY [FILE_OR_DIRECTORY ...]` from the project root. The executable's basename supplies the archive stem and the installed filename. Use [project-relative paths](../docs/current/feed.md#packaging-and-publishing) for the extras, leaving the binary, `build.json` and the output tarball out of the list. For example, `_push/ci/archive.sh ./ranger CHANGELOG.md docs/current` keeps the documentation under `docs/current` in `ranger-linux-amd64.tar.gz`. [`push feed`](../docs/current/feed.md) installs only `ranger`.
+
+The helper needs a Linux amd64 runner with Bash, Git, GNU coreutils, GNU tar, gzip and jq. It runs the program's `version` command in an empty directory with a fresh home. Keep the `version:`, `commit:` and `target:` lines from `build.Detail()` intact. The helper checks the stamp against the project's `HEAD` and, on a tag, checks the version against the tag. It requires the full `GITHUB_REF` supplied by Actions to distinguish a build of main from a tag with the same version.
+
+Keep your tests, checkout with `fetch-depth: 0`, Go setup and any frontend build. In your build job, replace `<push-commit>` with the full commit of a push release containing `ci/archive.sh`. One pin supplies both stamping and packaging. The Go module can stay at v0.2.1.
+
+```yaml
+      - uses: actions/checkout@v4
+        with:
+          repository: michaelquigley/push
+          ref: '<push-commit>'
+          path: _push
+      - name: build stamped linux-amd64
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          LDFLAGS=$(_push/ci/ldflags.sh)
+          go build -ldflags "$LDFLAGS" -o myapp ./cmd/myapp
+      - name: check the stamp and archive
+        run: _push/ci/archive.sh ./myapp README.md CHANGELOG.md
+      # Run the project's archive smoke checks here, before upload.
+      - uses: actions/upload-artifact@v4
+        if: >-
+          github.event_name == 'push' && !github.event.deleted &&
+          (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        with:
+          name: myapp-linux-amd64
+          path: myapp-linux-amd64.tar.gz
+          if-no-files-found: error
+          overwrite: true
+```
+
+Build pull requests and ordinary branches as usual. Keep the upload condition even in a project that builds all branches. A branch called `v2` with an artifact looks like a tag to the feed until it reads the full ref, then the poll fails for that source.
+
+Give the workflow `contents: read` and only the release job `contents: write`. On a tag, download the artifact from the same run and rename the tarball without repacking it. This job expects the build job to be called `build`. See [push's workflow](../.github/workflows/ci.yaml) for the complete example.
+
+```yaml
+  release:
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: myapp-linux-amd64
+      - name: attach the same archive to a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          archive="myapp-${GITHUB_REF_NAME}-linux-amd64.tar.gz"
+          mv myapp-linux-amd64.tar.gz "$archive"
+          # Only a successful lookup with no matching tag permits creation.
+          set -eo pipefail
+          draft=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" |
+            jq -r --arg tag "$GITHUB_REF_NAME" '.[] | select(.tag_name == $tag) | .draft')
+          case "$draft" in
+            false) printf "release '%s' is already published\n" "$GITHUB_REF_NAME" >&2; exit 1 ;;
+            true) gh release upload "$GITHUB_REF_NAME" "$archive" --clobber ;;
+            '') gh release create "$GITHUB_REF_NAME" "$archive" --draft --verify-tag --title "$GITHUB_REF_NAME" ;;
+            *) printf "unexpected release status for '%s'\n" "$GITHUB_REF_NAME" >&2; exit 1 ;;
+          esac
+```
+
+Wait for the job to finish before publishing the draft. A rerun replaces the draft's archive and refuses a release it finds already published. Enable each feed source after its first compatible build. The release source needs a published Latest release with a build record.
 
 ## Adaptation notes
 

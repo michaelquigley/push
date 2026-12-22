@@ -91,6 +91,7 @@ The daemon reloads config each tick. When the daemon updates its own executable,
 The public script contract is intentionally narrow:
 
 - `ci/ldflags.sh` stamps `github.com/michaelquigley/push/build` variables.
+- `ci/archive.sh` checks one stamped Linux amd64 program and packs it with its build record and the project's accompanying files for [the GitHub feed](feed.md).
 - `ci/deploy.sh` publishes already-built binaries.
 - `DEPOT` and `PLATFORM` are required inputs to `deploy.sh`.
 - `PROJECT` defaults to the repository basename and can be overridden.

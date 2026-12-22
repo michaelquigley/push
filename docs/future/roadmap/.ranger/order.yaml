@@ -1,4 +1,6 @@
 researching:
-  - shared-ci-archive-script-for-push-feed.md
 horizon:
   - make-clean-deletes-bin.md
+evaluating:
+  - shared-ci-archive-script-for-push-feed.md
+  - release-feed-for-public-repositories.md

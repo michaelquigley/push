@@ -61,6 +61,16 @@ Before the first release or the first CI build, the source says it is waiting. T
 
 `version` is what the program says of itself, as [ci/ldflags.sh](../../ci/ldflags.sh) stamped it. `ref` is the full `GITHUB_REF`. A build of `main` can carry a tag's version when the tag is on the same commit, and `ref` is what tells them apart.
 
+### Packaging and publishing
+
+After the stamped build, run `_push/ci/archive.sh ./myapp README.md` from the project root. Give extra files and directories as project-relative paths such as `docs/current`. One leading `./` is allowed. Omit other `.` and `..` components. At the root, the executable's name, `build.json` and the output tarball's name are reserved.
+
+The helper needs a Linux amd64 runner with Bash, Git, GNU coreutils, GNU tar, gzip and jq. GitHub Actions supplies the required `GITHUB_REF`. To try it locally with a stamped build of main, run `GITHUB_REF=refs/heads/main _push/ci/archive.sh ./myapp README.md`.
+
+The helper runs `myapp version` in an empty directory with a fresh home. It reads the `version:`, `commit:` and `target:` lines from `build.Detail()`. The commit must match the project's `HEAD`, the target must be `linux/amd64` and a tag must match the stamped version.
+
+The [example workflow](../../ci/AGENT_CONTEXT.md#building-on-github-for-a-private-depot) keeps one Actions artifact per eligible run, replacing it on reruns. On a version tag it renames the same tarball and attaches it to a draft release. It creates a draft only after successfully listing releases and finding none for the tag. A rerun replaces the draft's asset and refuses a release it finds already published. The status check and upload are separate, so wait for the job to finish before publishing the draft.
+
 ## What is checked
 
 The downloaded program is never run. The feed checks that:

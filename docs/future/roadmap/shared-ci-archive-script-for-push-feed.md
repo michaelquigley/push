@@ -1,11 +1,13 @@
 ---
 title: shared CI archive script for push feed
-state: researching
+state: evaluating
 created: 2026-12-22
 tags: [feature]
 log:
   - stamp: 2026-12-22
     note: The archive contract and the first Ranger trial are in docs/journal/2026-12-22.md. Mega's run 179 has since reached a stock client through push feed.
+  - stamp: 2026-12-22
+    note: The helper passed a local Ranger main build. A published push revision and Ranger's first live pickup are still ahead.
 ---
 
 Generalize [mega's archive script](https://github.com/michaelquigley/mega/blob/ecf5c6f3700ce4feca7f586c4089a30de36a6e20/ci/archive.sh) into `ci/archive.sh` alongside [ldflags.sh](../../../ci/ldflags.sh). Give a project that already stamps its Go binary one command to produce the archive [push feed reads](../../current/feed.md#what-a-project-supplies). Start with one Linux amd64 executable and the project's own accompanying files.
@@ -33,7 +35,7 @@ _push/ci/archive.sh ./ranger CHANGELOG.md docs/current
 
 Run the helper from a separate checkout against a stamped test project. Exercise `main` and a tag on the same commit, the refusal cases above and a nested documentation directory. Pass the actual tarball through the fixture both inside the Actions ZIP and as a published release asset. In a disposable depot, check that each source installs the original bytes under the same filename. Run `make test`.
 
-Keep pull requests and ordinary branches building without uploading the feed artifact. In particular, [Ranger's workflow](https://github.com/michaelquigley/ranger/blob/fedd86532ff6f9ac2e8852d50c01ab3b77cfe96d/.github/workflows/ci.yml#L94-L114) runs on a branch called `v2`. If it uploads the artifact, the feed considers it a possible tag and stops that poll when it reads `refs/heads/v2`.
+Keep pull requests and ordinary branches building without uploading the feed artifact. [Ranger's workflow](https://github.com/michaelquigley/ranger/blob/fedd86532ff6f9ac2e8852d50c01ab3b77cfe96d/.github/workflows/ci.yml#L94-L114) builds every branch. If a branch like `v2` uploads the artifact, the feed considers it a possible tag and stops that poll when it reads `refs/heads/v2`.
 
 ## adoption
 

@@ -109,6 +109,7 @@ The reusable scripts live in [ci/](ci/):
 
 - `version.sh` computes a version from git state.
 - `ldflags.sh` computes the Go `-ldflags` string for the shared build package.
+- [`archive.sh`](ci/AGENT_CONTEXT.md#building-on-github-for-a-private-depot) checks a stamped Linux amd64 executable and packs it for GitHub Actions, draft releases and `push feed`.
 - `deploy.sh` publishes one or more already-built binaries into a depot.
 
 A public workflow can fetch the scripts directly:
