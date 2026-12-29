@@ -25,7 +25,7 @@ type publication struct {
 	Ref       string
 	Version   string
 	Target    string
-	Commit    string
+	Commit    string `dd:",+omitempty"`
 	Source    string
 	RunNumber int64 `dd:",+omitempty"`
 	AssetId   int64 `dd:",+omitempty"`

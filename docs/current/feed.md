@@ -23,8 +23,9 @@ feeds:
 - `github_token_file`: a file holding a token with Actions read access to the repositories. Only `ci` sources use it, because GitHub asks for authentication to download an artifact even from a public repository.
 - `repository`: `owner/name`.
 - `workflow`: the workflow's filename. Needed with `ci`.
-- `binary`: the stem of the artifact's name, the program inside the archive and the filename that clients install.
+- `binary`: the program inside the archive and the filename that clients install. Without `asset`, it is also the stem of the artifact's name.
 - `ci` and `release`: the depot entry each source publishes into. Give one or both. No entry may appear twice in the file.
+- `asset`: the name of the release asset, for [a project that packs its own archive](#a-project-that-packs-its-own-archive). Needs `release` and cannot be combined with `ci`.
 
 A leading `~/` is expanded in `depot` and `github_token_file`.
 
@@ -52,6 +53,8 @@ Before the first release or the first CI build, the source says it is waiting. T
 
 ## What a project supplies
 
+This is the contract for every feed without `asset`.
+
 - An Actions artifact named `<binary>-linux-amd64`, holding `<binary>-linux-amd64.tar.gz`. For releases, an asset named `<binary>-<tag>-linux-amd64.tar.gz`.
 - In that archive, at the root, the program as `<binary>` and a `build.json`. Other files are ignored.
 
@@ -71,7 +74,33 @@ The helper runs `myapp version` in an empty directory with a fresh home. It read
 
 The [example workflow](../../ci/AGENT_CONTEXT.md#building-on-github-for-a-private-depot) keeps one Actions artifact per eligible run, replacing it on reruns. On a version tag it renames the same tarball and attaches it to a draft release. It creates a draft only after successfully listing releases and finding none for the tag. A rerun replaces the draft's asset and refuses a release it finds already published. The status check and upload are separate, so wait for the job to finish before publishing the draft.
 
+## A project that packs its own archive
+
+Some projects publish good releases in a shape of their own. Name the asset, and the feed adapts to it:
+
+```yaml
+feeds:
+  - repository: openziti/zrok
+    binary: zrok2
+    release: zrok2
+    asset: zrok_{version}_linux_amd64.tar.gz
+```
+
+`{tag}` stands for the release's tag, and `{version}` for the tag without its leading `v`. The name must use at least one of them, and the release must have an asset with exactly the resulting name. The asset must be a gzipped tarball with the program at its root as `<binary>`. Every other file is ignored, including a `build.json`.
+
+There is no build record, so GitHub's account of the release is the only one. The tag is recorded as the version, and no commit is recorded. These checks are given up:
+
+- that the build is for `linux/amd64`. The feed takes your word for it, so name the right asset;
+- that the program was stamped with the release's version, and is not a developer build;
+- that it was built from the release's tag, and from which commit.
+
+The digest, the single regular file named `<binary>` and the refusal of drafts and prereleases still apply.
+
+The feed owns the entry it publishes into. It can take over one that `push vendor` filled, and Linux amd64 clients following that entry change nothing as long as `binary` is the filename they already install. The first publication prunes the entry to five builds. A build vendored into it later is replaced at the next poll, so vendor a local build under another name.
+
 ## What is checked
+
+These are the checks for a feed without `asset`.
 
 The downloaded program is never run. The feed checks that:
 
@@ -94,7 +123,7 @@ mega-ci/
     linux-amd64/mega
 ```
 
-The depot's `build.json` carries the verified fields, the GitHub page the build came from as `source`, and `run_number` or `asset_id`. The next poll reads that record through `latest` to know what it already has. A new run with the same bytes replaces the record only, so clients do not reinstall. Each entry keeps its last five builds. Entries the config does not name are never touched.
+The depot's `build.json` carries the verified fields, or what stands in for them with `asset`, the GitHub page the build came from as `source`, and `run_number` or `asset_id`. The next poll reads that record through `latest` to know what it already has. A new run with the same bytes replaces the record only, so clients do not reinstall. Each entry keeps its last five builds. Entries the config does not name are never touched.
 
 Run numbers belong to one workflow. When a project's workflow file or repository is renamed, its numbers may start again below the published one, and the entry would then stand still. Feed the new workflow into a new entry.
 

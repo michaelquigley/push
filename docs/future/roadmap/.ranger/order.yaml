@@ -2,5 +2,6 @@ researching:
 horizon:
   - make-clean-deletes-bin.md
 evaluating:
+  - feed-zrok-releases-as-zrok-publishes-them.md
   - shared-ci-archive-script-for-push-feed.md
   - release-feed-for-public-repositories.md

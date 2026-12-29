@@ -17,13 +17,23 @@ type Config struct {
 }
 
 // ProjectConfig describes one GitHub project. Ci and Release each name the depot entry that source
-// publishes into, and either may be left out.
+// publishes into, and either may be left out. Asset names the release asset of a project that packs
+// its own archive, without a build record.
 type ProjectConfig struct {
 	Repository string `dd:",+required"`
 	Workflow   string
 	Binary     string `dd:",+required"`
 	Ci         string
 	Release    string
+	Asset      string
+}
+
+// releaseArchive is the exact name of the asset to take from the release with the given tag.
+func (p *ProjectConfig) releaseArchive(tag string) string {
+	if p.Asset == "" {
+		return fmt.Sprintf("%s-%s-%s.tar.gz", p.Binary, tag, feedPlatform)
+	}
+	return strings.NewReplacer("{version}", strings.TrimPrefix(tag, "v"), "{tag}", tag).Replace(p.Asset)
 }
 
 // simpleName is a filename that is safe as one element of a path or a URL.
@@ -69,6 +79,15 @@ func (c *Config) validate() error {
 		}
 		if p.Ci != "" && !simpleName.MatchString(p.Workflow) {
 			return fmt.Errorf("'%s': ci needs workflow to name a workflow file, not '%s'", p.Repository, p.Workflow)
+		}
+		if p.Asset != "" {
+			if p.Ci != "" || p.Release == "" {
+				return fmt.Errorf("'%s': asset is for a feed with release and without ci", p.Repository)
+			}
+			// the asset's name is the only place its bytes state a version.
+			if !strings.Contains(p.Asset, "{version}") && !strings.Contains(p.Asset, "{tag}") {
+				return fmt.Errorf("'%s': asset '%s' needs {version} or {tag}", p.Repository, p.Asset)
+			}
 		}
 		for _, entry := range []string{p.Ci, p.Release} {
 			if entry == "" {

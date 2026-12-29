@@ -16,6 +16,10 @@ feeds:
     ci: mega-ci
     release: mega-release
 `
+	const (
+		ownArchiveOld = "    workflow: ci.yml\n    binary: mega\n    ci: mega-ci\n    release: mega-release\n"
+		ownArchive    = "    binary: mega\n    release: mega-release\n    asset: "
+	)
 	tests := []struct {
 		name    string
 		old     string
@@ -32,6 +36,11 @@ feeds:
 		{name: "path as binary", old: "binary: mega", new: "binary: ../mega", wantErr: "not a simple filename"},
 		{name: "path as destination", old: "mega-release", new: "a/b", wantErr: "not a simple filename"},
 		{name: "repository url", old: "michaelquigley/mega", new: "github.com/michaelquigley/mega", wantErr: "owner/name"},
+		{name: "asset by version", old: ownArchiveOld, new: ownArchive + "tool_{version}.tar.gz\n"},
+		{name: "asset by tag", old: ownArchiveOld, new: ownArchive + "tool-{tag}.tar.gz\n"},
+		{name: "asset without a placeholder", old: ownArchiveOld, new: ownArchive + "tool.tar.gz\n", wantErr: "needs {version} or {tag}"},
+		{name: "asset beside ci", old: "mega-release\n", new: "mega-release\n    asset: mega_{version}.tar.gz\n", wantErr: "with release and without ci"},
+		{name: "asset without release", old: "    release: mega-release\n", new: "    asset: mega_{version}.tar.gz\n", wantErr: "with release and without ci"},
 		{name: "no depot", old: "depot: /mnt/push\n", wantErr: "Depot"},
 	}
 	for _, tt := range tests {

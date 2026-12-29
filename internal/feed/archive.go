@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/michaelquigley/df/dd"
@@ -74,19 +75,27 @@ func extractFromZip(zipPath, tarballName, binary, dst string) (*buildRecord, err
 		return nil, err
 	}
 	defer r.Close()
-	return extractFromTarball(r, binary, dst)
+	record := &buildRecord{}
+	if err := extractFromTarball(r, binary, dst, record); err != nil {
+		return nil, err
+	}
+	return record, nil
 }
 
-// extractFromTarball writes the named binary to dst and returns the build record beside it. Every
-// other entry is ignored, and no name from the archive is used as a path.
-func extractFromTarball(r io.Reader, binary, dst string) (*buildRecord, error) {
+// extractFromTarball writes the named binary to dst and reads the build record beside it into record.
+// With a nil record, a build.json is ignored like every other entry. No name from the archive is used
+// as a path.
+func extractFromTarball(r io.Reader, binary, dst string, record *buildRecord) error {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
-		return nil, fmt.Errorf("reading the archive: %w", err)
+		return fmt.Errorf("reading the archive: %w", err)
 	}
 	defer gz.Close()
 
-	record := &buildRecord{}
+	wanted := []string{binary}
+	if record != nil {
+		wanted = append(wanted, buildRecordName)
+	}
 	seen := make(map[string]bool)
 	tr := tar.NewReader(gz)
 	for {
@@ -95,17 +104,17 @@ func extractFromTarball(r io.Reader, binary, dst string) (*buildRecord, error) {
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("reading the archive: %w", err)
+			return fmt.Errorf("reading the archive: %w", err)
 		}
-		if header.Name != binary && header.Name != buildRecordName {
+		if !slices.Contains(wanted, header.Name) {
 			continue
 		}
 		if seen[header.Name] {
-			return nil, fmt.Errorf("the archive has two entries named '%s'", header.Name)
+			return fmt.Errorf("the archive has two entries named '%s'", header.Name)
 		}
 		seen[header.Name] = true
 		if header.Typeflag != tar.TypeReg {
-			return nil, fmt.Errorf("the archive's '%s' is not a regular file", header.Name)
+			return fmt.Errorf("the archive's '%s' is not a regular file", header.Name)
 		}
 		if header.Name == binary {
 			err = writeStaged(dst, tr)
@@ -113,15 +122,15 @@ func extractFromTarball(r io.Reader, binary, dst string) (*buildRecord, error) {
 			err = dd.BindJSONReader(record, tr)
 		}
 		if err != nil {
-			return nil, fmt.Errorf("reading '%s' from the archive: %w", header.Name, err)
+			return fmt.Errorf("reading '%s' from the archive: %w", header.Name, err)
 		}
 	}
-	for _, name := range []string{binary, buildRecordName} {
+	for _, name := range wanted {
 		if !seen[name] {
-			return nil, fmt.Errorf("the archive has no '%s'", name)
+			return fmt.Errorf("the archive has no '%s'", name)
 		}
 	}
-	return record, nil
+	return nil
 }
 
 func writeStaged(dst string, r io.Reader) error {

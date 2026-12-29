@@ -509,6 +509,114 @@ func TestBadReleaseLeavesTheLastGoodOne(t *testing.T) {
 	}
 }
 
+// followOwnArchive points the feed at a project that packs its own archive.
+func (fx *fixture) followOwnArchive(asset string) {
+	fx.feed.cfg.Feeds = []ProjectConfig{{Repository: testRepo, Binary: "tool", Release: "tool", Asset: asset}}
+}
+
+// publishOwnRelease publishes a release whose archive has a name of the project's choosing.
+func (fx *fixture) publishOwnRelease(tag string, assetId int64, name string, tarball []byte) {
+	fx.publishRelease(tag, assetId, tarball)
+	fx.release["assets"].([]object)[1]["name"] = name
+}
+
+func TestAssetTakesOverAVendoredEntry(t *testing.T) {
+	fx := newFixture(t)
+	fx.followOwnArchive("tool_{version}_linux_amd64.tar.gz")
+	depotRoot := fx.feed.cfg.Depot
+
+	// push vendor names the file after the entry and writes its record in capitalized keys.
+	const vendored = "vendored by hand"
+	sum := strings.TrimPrefix(digest([]byte(vendored)), "sha256:")
+	short := sum[:8]
+	buildDir := filepath.Join(depotRoot, "tool", "builds", short)
+	write(t, filepath.Join(buildDir, feedPlatform, "tool"), vendored)
+	check(t, os.Chmod(filepath.Join(buildDir, feedPlatform, "tool"), 0755))
+	write(t, filepath.Join(buildDir, "build.json"), fmt.Sprintf(
+		`{"SHA":%q,"Short":%q,"Message":"vendored","Author":"someone","Time":"2026-12-01T12:00:00Z","Ref":"vendor","Version":"v2.0.10"}`, sum, short))
+	write(t, filepath.Join(depotRoot, "tool", "latest"), short+".100\n")
+	machine := newClient(t, depotRoot, "tool")
+	machine.wantInstalled(t, vendored, true)
+
+	own := pack(t, file("CHANGELOG.md", "changes"), file("LICENSE", "license"), file("README.md", "read me"), file("tool", "from the release"))
+	fx.publishOwnRelease("v2.0.13", 7, "tool_2.0.13_linux_amd64.tar.gz", own)
+	check(t, fx.feed.Run())
+	fx.wantPublished("tool", publication{Version: "v2.0.13", Ref: "refs/tags/v2.0.13", AssetId: 7})
+	current, err := currentPublication(depotRoot, "tool")
+	check(t, err)
+	if current.Target != feedTarget {
+		t.Errorf("target is '%s', want '%s'", current.Target, feedTarget)
+	}
+	machine.wantInstalled(t, "from the release", true)
+
+	check(t, fx.feed.Run())
+	if len(fx.downloads) != 1 {
+		t.Errorf("downloads are %v, want one", fx.downloads)
+	}
+	machine.wantInstalled(t, "from the release", false)
+}
+
+func TestAssetIgnoresAForeignBuildRecord(t *testing.T) {
+	fx := newFixture(t)
+	fx.followOwnArchive("tool-{tag}.tar.gz")
+	foreign := file("build.json", "not a record")
+	fx.publishOwnRelease("v2.0.13", 7, "tool-v2.0.13.tar.gz", pack(t, foreign, file("tool", "from the release"), foreign))
+	check(t, fx.feed.Run())
+	fx.wantPublished("tool", publication{Version: "v2.0.13", Ref: "refs/tags/v2.0.13", AssetId: 7})
+}
+
+func TestAssetIsTheOnlyWayAroundTheRecord(t *testing.T) {
+	fx := newFixture(t)
+	fx.publishRelease("v2.0.13", 7, pack(t, file("tool", "no record"), file("README.md", "read me")))
+	fx.feed.cfg.Feeds = []ProjectConfig{{Repository: testRepo, Binary: "tool", Release: "tool"}}
+	err := fx.feed.poll(fx.feed.sources()[0])
+	if err == nil || !strings.Contains(err.Error(), "no 'build.json'") {
+		t.Errorf("error is '%v', want the missing record", err)
+	}
+}
+
+func TestBadAssetLeavesTheLastGoodOne(t *testing.T) {
+	const name = "tool_2.0.13_linux_amd64.tar.gz"
+	good := pack(t, file("tool", "bad"))
+	link := entry{header: tar.Header{Name: "tool", Typeflag: tar.TypeSymlink, Linkname: "/bin/sh"}}
+	tests := []struct {
+		name    string
+		wantErr string
+		asset   string
+		tar     []byte
+		change  func(release, asset object)
+	}{
+		{name: "another version's asset", wantErr: "has no '" + name + "'", asset: "tool_2.0.12_linux_amd64.tar.gz", tar: good},
+		{name: "the house name", wantErr: "has no '" + name + "'", asset: "tool-v2.0.13-linux-amd64.tar.gz", tar: good},
+		{name: "digest", wantErr: "not GitHub's digest", asset: name, tar: good, change: func(_, a object) { a["digest"] = nil }},
+		{name: "prerelease", wantErr: "a prerelease", asset: name, tar: good, change: func(r, _ object) { r["prerelease"] = true }},
+		{name: "no binary", wantErr: "no 'tool'", asset: name, tar: pack(t, file("bin/tool", "bad"))},
+		{name: "two binaries", wantErr: "two entries named 'tool'", asset: name, tar: pack(t, file("tool", "bad"), file("tool", "bad"))},
+		{name: "link", wantErr: "not a regular file", asset: name, tar: pack(t, link)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fx := newFixture(t)
+			fx.followOwnArchive("tool_{version}_linux_amd64.tar.gz")
+			fx.publishOwnRelease("v2.0.12", 7, "tool_2.0.12_linux_amd64.tar.gz", pack(t, file("tool", "good")))
+			check(t, fx.feed.Run())
+			before := snapshot(t, fx.feed.cfg.Depot)
+
+			fx.publishOwnRelease("v2.0.13", 9, tt.asset, tt.tar)
+			if tt.change != nil {
+				tt.change(fx.release, fx.release["assets"].([]object)[1])
+			}
+			err := fx.feed.poll(fx.feed.sources()[0])
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("error is '%v', want one with '%s'", err, tt.wantErr)
+			}
+			if after := snapshot(t, fx.feed.cfg.Depot); fmt.Sprint(after) != fmt.Sprint(before) {
+				t.Errorf("the depot changed from %v to %v", before, after)
+			}
+		})
+	}
+}
+
 func TestPublishKeepsFiveBuildsOfItsOwnEntry(t *testing.T) {
 	fx := newFixture(t)
 	depotRoot := fx.feed.cfg.Depot

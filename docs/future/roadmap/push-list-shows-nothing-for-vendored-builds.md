@@ -6,6 +6,8 @@ tags: [defect]
 log:
   - stamp: 2026-12-22
     note: found while building `push feed`; docs/journal/2026-12-22.md has the two Terminus vetoes this picks up
+  - stamp: 2026-12-29
+    note: a feed can now take over a vendored entry, and that path changes once the feed can read vendored records; see "`asset` built" in docs/journal/2026-12-29.md
 ---
 
 `push list <name>` shows a vendored build with no hash, time or message, and `push status` shows it with an empty message. `push vendor` writes `build.json` with capitalized keys (`Short`, `Time`, `Message`), and `config.LoadBuildMeta` reads only the lowercase keys that `ci/deploy.sh` and `push feed` write. Make vendored builds show their metadata, including those already in a depot.

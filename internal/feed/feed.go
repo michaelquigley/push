@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -216,7 +217,7 @@ func (f *Feed) fetchRelease(ctx context.Context, project ProjectConfig, current 
 		return nil, fmt.Errorf("the release '%s' is a draft or a prerelease", rel.TagName)
 	}
 
-	name := fmt.Sprintf("%s-%s-%s.tar.gz", project.Binary, rel.TagName, feedPlatform)
+	name := project.releaseArchive(rel.TagName)
 	var asset *releaseAsset
 	for i := range rel.Assets {
 		if rel.Assets[i].Name == name {
@@ -240,16 +241,32 @@ func (f *Feed) fetchRelease(ctx context.Context, project ProjectConfig, current 
 		return nil, err
 	}
 	defer archive.Close()
-	build, err := extractFromTarball(archive, project.Binary, filepath.Join(staging, project.Binary))
+	next, err := extractRelease(archive, project, rel.TagName, filepath.Join(staging, project.Binary))
 	if err != nil {
 		return nil, err
 	}
-	if err := build.verify("refs/tags/" + rel.TagName); err != nil {
-		return nil, err
-	}
-	next := newPublication(build)
 	next.Message, next.Time, next.Source, next.AssetId = "release "+rel.TagName, rel.PublishedAt, rel.HtmlUrl, asset.Id
 	return next, nil
+}
+
+// extractRelease writes the binary to dst and says what the release published. An archive that the
+// config names by asset has no build record, and GitHub's account of the release stands in for it.
+func extractRelease(archive io.Reader, project ProjectConfig, tag, dst string) (*publication, error) {
+	ref := "refs/tags/" + tag
+	if project.Asset != "" {
+		if err := extractFromTarball(archive, project.Binary, dst, nil); err != nil {
+			return nil, err
+		}
+		return &publication{Version: tag, Ref: ref, Target: feedTarget}, nil
+	}
+	build := &buildRecord{}
+	if err := extractFromTarball(archive, project.Binary, dst, build); err != nil {
+		return nil, err
+	}
+	if err := build.verify(ref); err != nil {
+		return nil, err
+	}
+	return newPublication(build), nil
 }
 
 func readToken(path string) (string, error) {
