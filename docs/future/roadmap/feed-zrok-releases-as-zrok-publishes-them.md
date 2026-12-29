@@ -8,6 +8,8 @@ log:
     note: shaped with Michael, who chose the Latest release over main builds, `asset` as the way out of the archive contract and the feed taking over the depot's `zrok2`. docs/journal/2026-12-29.md has what was set aside and what was tried.
   - stamp: 2026-12-29
     note: built, and tried against zrok's v2.0.13 in a throwaway depot. Michael accepted it. Adoption waits on a published push and the entry in push-hq's config.
+  - stamp: 2026-12-29
+    note: adopted. push v0.2.3 is out, and the feed took over the real `zrok2` entry with v2.0.13.
 ---
 
 Let [push feed](../../current/feed.md) follow the Latest release of a project that packs its own archive, starting with `openziti/zrok`. Give a feed entry an optional `asset`: the release asset's name, with `{version}` for the tag without its leading `v` and `{tag}` for the tag as it is.
