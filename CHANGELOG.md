@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+FIX: `make clean` removes the installed `push` and the local `./push` while preserving other tools in `GOBIN`.
+
 ## v0.2.3
 
 FEATURE: A `push feed` entry can name its release asset with `asset`, such as `zrok_{version}_linux_amd64.tar.gz`, to follow the releases of a project that packs its own archive without a `build.json`. See [a project that packs its own archive](docs/current/feed.md#a-project-that-packs-its-own-archive) for the checks this gives up.

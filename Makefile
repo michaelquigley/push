@@ -15,8 +15,8 @@ test:
 	go vet ./...
 
 clean:
-	go clean ./...
-	rm -f "$(GOBIN)"/*
+	go clean -i ./...
+	rm -f ./push
 
 push: build
 	push vendor "$(GOBIN)/push" push

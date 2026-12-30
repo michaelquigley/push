@@ -1,14 +1,16 @@
 ---
-title: make clean deletes /bin
-state: horizon
+title: make clean deletes …/bin/*
+state: evaluating
+since: 2026-12-30
 created: 2026-08-13
 tags: [defect]
+log:
+  - stamp: 2026-12-30
+    note: In a disposable checkout, two cleans removed both Push binaries and left neighboring tools and symlinks intact. Also checked the default install path, a Go-configured GOBIN and a Make override.
 ---
 
-`make clean` runs `rm -f $(GOPATH)/bin/*`, and this Makefile never defines `GOPATH` — it is inherited from the environment or empty. With `GOPATH` unset the line expands to **`rm -f /bin/*`**. Scope it to what this repo installs — `rm -f ${GOBIN}/push push` — and add the `GOBIN ?= $(shell go env GOPATH)/bin` line the sibling Makefiles use, so the path resolves through the go toolchain instead of a bare environment variable.
+Limit [`make clean`](../../../Makefile) to Push's own build products. Remove the installed `push` and the local `./push` while leaving other tools in the same bin directory alone. A second clean should succeed.
 
 ## why
 
-Verified with `env -u GOPATH make -n clean`: the expansion is `rm -f /bin/*`. Unprivileged it fails per-file; run as root, or in a container that builds as root, it removes the system binaries directory. Even with `GOPATH` set, the wildcard removes every binary in that bin directory rather than push's own — and a stale ambient GOPATH points it at a different project's bin entirely.
-
-`$(GOPATH)` is the specific hazard, distinct from the sibling instance in lore: `go env GOPATH` always yields a value (defaulting to `~/go`), while an undefined make variable yields the empty string and roots the wildcard at `/`.
+The September Makefile change fixed the expansion to `/bin/*` when `GOPATH` was unset. The wildcard still removed every tool in a shared `GOBIN`.

@@ -8,7 +8,7 @@ Other Go projects use [push/build](build/) and the [CI scripts](ci/AGENT_CONTEXT
 
 - Build locally with `go build -o ./push ./cmd/push`. Use `./push version` for a smoke test. Running `./push` without arguments syncs the configured builds.
 - Run `make test` for the Go tests and vet. On Linux amd64 the archive tests also need Git, Bash, jq and GNU tar.
-- Plain `make` installs the binary. `make push` also publishes it to the configured depot. Avoid `make clean` because it removes unrelated binaries in `GOBIN`.
+- Plain `make` installs the binary. `make push` also publishes it to the configured depot. `make clean` removes both the installed `push` and the local `./push`.
 
 ## Roadmap
 
