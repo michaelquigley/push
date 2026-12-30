@@ -12,4 +12,4 @@ Other Go projects use [push/build](build/) and the [CI scripts](ci/AGENT_CONTEXT
 
 ## Roadmap
 
-The [roadmap](docs/future/roadmap/) uses Ranger v1. Leave `order.yaml` and item deletion to the operator.
+The [roadmap](docs/future/) uses Ranger v2. Leave `order.yaml` and item deletion to the operator.
