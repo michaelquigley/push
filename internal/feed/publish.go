@@ -53,19 +53,19 @@ func currentPublication(depotRoot, entry string) (*publication, error) {
 	return current, nil
 }
 
-// publish puts a verified binary and its record into the entry, moves latest to it and prunes. When
-// the bytes are the ones already published, replacing the record is all there is to do: clients
-// have no reason to reinstall.
+// publish puts a verified binary and its record into the entry, moves latest to it and prunes.
 func publish(depotRoot, entry, binary, stagedPath string, next, current *publication) error {
 	hash, err := depot.HashFile(stagedPath)
 	if err != nil {
 		return err
 	}
 	next.Sha, next.Short = hash, hash[:8]
-	unchanged := current != nil && current.Sha == hash
+	// only a prior feed publication guarantees the feed's layout and retention.
+	// taking over a vendored entry must still prune, even when the bytes match.
+	sameFeedContent := current != nil && (current.RunNumber != 0 || current.AssetId != 0) && current.Sha == hash
 
 	buildDir := filepath.Join(depotRoot, entry, "builds", next.Short)
-	if !unchanged {
+	if !sameFeedContent {
 		if err := depot.CopyBinary(stagedPath, filepath.Join(buildDir, feedPlatform, binary)); err != nil {
 			return fmt.Errorf("copying the binary: %w", err)
 		}
@@ -77,7 +77,7 @@ func publish(depotRoot, entry, binary, stagedPath string, next, current *publica
 	if err := depot.WriteFile(filepath.Join(buildDir, "build.json"), append(data, '\n')); err != nil {
 		return fmt.Errorf("writing build.json: %w", err)
 	}
-	if unchanged {
+	if sameFeedContent {
 		return nil
 	}
 	identity := fmt.Sprintf("%s.%d\n", next.Short, time.Now().Unix())

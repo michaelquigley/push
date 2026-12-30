@@ -26,17 +26,6 @@ type BuildConfig struct {
 	InstallPath string
 }
 
-// BuildMeta mirrors build.json in the depot.
-type BuildMeta struct {
-	SHA     string
-	Short   string
-	Message string
-	Author  string
-	Time    string
-	Ref     string
-	Version string
-}
-
 // Load loads config from the default config path.
 func Load() (*Config, error) {
 	return LoadFrom(DefaultConfigPath())
@@ -121,15 +110,6 @@ func DefaultStateDir() string {
 		dir = filepath.Join(os.Getenv("HOME"), ".config")
 	}
 	return filepath.Join(dir, "push", "state")
-}
-
-// LoadBuildMeta reads a build.json file.
-func LoadBuildMeta(path string) (*BuildMeta, error) {
-	meta := &BuildMeta{}
-	if err := dd.BindJSONFile(meta, path); err != nil {
-		return nil, fmt.Errorf("loading build metadata from %s: %w", path, err)
-	}
-	return meta, nil
 }
 
 // ExpandTilde replaces a leading ~/ with the user's home directory. On Windows, the path is

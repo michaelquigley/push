@@ -1,4 +1,4 @@
-// Package depot holds the file operations shared by the commands that publish into a push depot.
+// Package depot stages local binaries and provides file operations shared with the feed.
 package depot
 
 import (

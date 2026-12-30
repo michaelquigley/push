@@ -96,7 +96,13 @@ There is no build record, so GitHub's account of the release is the only one. Th
 
 The digest, the single regular file named `<binary>` and the refusal of drafts and prereleases still apply.
 
-The feed owns the entry it publishes into. It can take over one that `push vendor` filled, and Linux amd64 clients following that entry change nothing as long as `binary` is the filename they already install. The first publication prunes the entry to five builds. A build vendored into it later is replaced at the next poll, so vendor a local build under another name.
+## Taking over a vendored entry
+
+The feed can take over an entry that `push vendor` filled. Linux amd64 clients can keep their configuration as long as `binary` is the filename they already install. The first publication writes `latest` and prunes the entry to five builds even when the vendored binary already matches the release. A change in the timestamp in `latest` causes clients to reinstall those bytes once.
+
+Upgrade the publisher before handing it an entry written by the new `push vendor`. With lowercase metadata and identical bytes, the v0.2.3 feed can replace the record but skip updating `latest` and pruning.
+
+The feed owns the entry from then on. Its next publication replaces a different build vendored into that entry, so vendor a local build under another name. A poll can succeed without publishing anything.
 
 ## What is checked
 
@@ -123,14 +129,19 @@ mega-ci/
     linux-amd64/mega
 ```
 
-The depot's `build.json` carries the verified fields, or what stands in for them with `asset`, the GitHub page the build came from as `source`, and `run_number` or `asset_id`. The next poll reads that record through `latest` to know what it already has. A new run with the same bytes replaces the record only, so clients do not reinstall. Each entry keeps its last five builds. Entries the config does not name are never touched.
+The depot's `build.json` carries the verified fields, or what stands in for them with `asset`, the GitHub page the build came from as `source`, and `run_number` or `asset_id`. The next poll reads that record through `latest` to know what it already has.
+
+Once the feed has published a build, a later run or release with the same bytes replaces only the record. The feed leaves `latest` alone, so clients do not reinstall. Each entry keeps its last five builds. Entries the config does not name are never touched.
 
 Run numbers belong to one workflow. When a project's workflow file or repository is renamed, its numbers may start again below the published one, and the entry would then stand still. Feed the new workflow into a new entry.
 
 ## When it fails
 
-A source that fails leaves its last good build in place and does not stop the others. Each has two minutes for everything it asks of GitHub. The error is logged, and the command exits non-zero once every source has been tried. The next poll starts over.
+A source that fails does not stop the others. Each has two minutes for everything it asks of GitHub. The error is logged, and the command exits non-zero once every source has been tried.
 
-The one exception is removing old builds, which comes last. If that fails, the source is reported as failed, but its new build is already published and stays.
+Download and verification failures leave the last good build in place. During publication, the feed writes the binary, then `build.json`, then `latest`, and prunes last. Two failures can leave work that the next poll skips.
+
+- When the feed takes over identical vendored bytes, `latest` already points at the directory where the feed writes `build.json`. If writing `latest` fails, the new record is visible under the old identity. The next poll can recognize the run or asset as published and skip both the update to `latest` and pruning.
+- If pruning fails, the new build stays published. The next publication that writes `latest` tries pruning again.
 
 The feed does not take a lock. Let one scheduler run it, one poll at a time.

@@ -16,7 +16,7 @@ The design intentionally avoids a service API. The filesystem is the transport b
 - `ci/`: scripts for computing versions, computing ldflags, and publishing binaries into a depot.
 - `cmd/push`: CLI and daemon.
 - `internal/config`: config loading, defaults, and validation.
-- `internal/depot`: hashing and file replacement shared by the commands that publish.
+- `internal/depot`: vendoring and the hashing and file replacement operations shared with the feed.
 - `internal/feed`: the GitHub feed, with its own config, verification and depot publishing.
 - `internal/platform`: `GOOS-GOARCH` platform detection.
 - `internal/sync`: depot reading, latest resolution, installation, manifests, and status/listing helpers.
@@ -58,14 +58,14 @@ Config is loaded from the user config directory by default. The state directory 
 
 ## Sync behavior
 
-For each configured build, push:
+For each configured build without a local pin, push:
 
 1. Reads `{depot}/{name}/latest`.
-2. Compares the short identity to local state.
-3. Locates the platform directory for the current host.
+2. Compares the full `{short}.{unix_epoch}` identity to local state. If it matches and the installed files verify, the build is up to date.
+3. Otherwise, uses the short prefix to locate the platform directory for the current host.
 4. Copies files into `install_path`.
-5. Writes the installed short SHA/hash to local state.
-6. Updates a `.files` manifest so removed files can be cleaned up later.
+5. Attempts to remove files missing from the new build and writes the new `.files` manifest. A removal failure logs a warning and leaves the file on disk, outside the new manifest.
+6. Writes the full identity to local state.
 
 A missing platform directory is not fatal. It means that build was not published for the current host platform.
 

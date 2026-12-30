@@ -28,7 +28,7 @@ push vendor ~/local/bin/hugo hugo --version v0.145.0 --message "hugo static site
 2. Validate the source binary.
 3. Hash the binary with SHA-256.
 4. Use the first 8 hex characters as the build identity.
-5. Exit early if `latest` already points at that identity.
+5. Check `latest`. If it is missing, proceed. Any other read error stops the command before it writes anything. If `latest` already points at that identity, exit without changing the original record, even if the labels differ.
 6. Detect the vendoring host platform, such as `linux-amd64`.
 7. Copy the binary into `{depot}/{name}/builds/{short}/{platform}/` with executable permissions.
 8. Write `build.json`.
@@ -51,6 +51,12 @@ The command copies the binary byte-for-byte. It does not stamp or modify the bin
 The binary is stored under the depot name, whatever the source file is called, and that is the filename machines install. `push vendor ./mega mega-local` installs `mega-local`.
 
 The platform directory is detected from the host running `push vendor`, not from the binary. Run vendoring on the target platform unless you are deliberately publishing for the vendoring host's platform.
+
+## Build metadata
+
+`push list <name>` shows the short hash, time and message. For up-to-date, outdated and damaged builds, `push status` shows the latest depot build's message. For a pinned build it shows the pinned build's message.
+
+New records use the same lowercase keys as CI builds. Clients also read the capitalized keys in older vendored records, so upgrading the client is enough to see the original metadata.
 
 ## Consuming machines
 

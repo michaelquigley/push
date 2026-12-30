@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/michaelquigley/push/internal/config"
+	"github.com/michaelquigley/push/internal/depot"
 	"github.com/michaelquigley/push/internal/platform"
 	"github.com/michaelquigley/push/internal/sync"
 )
@@ -525,7 +526,7 @@ func TestAssetTakesOverAVendoredEntry(t *testing.T) {
 	fx.followOwnArchive("tool_{version}_linux_amd64.tar.gz")
 	depotRoot := fx.feed.cfg.Depot
 
-	// push vendor names the file after the entry and writes its record in capitalized keys.
+	// older versions of push vendor wrote their records with capitalized keys.
 	const vendored = "vendored by hand"
 	sum := strings.TrimPrefix(digest([]byte(vendored)), "sha256:")
 	short := sum[:8]
@@ -554,6 +555,41 @@ func TestAssetTakesOverAVendoredEntry(t *testing.T) {
 		t.Errorf("downloads are %v, want one", fx.downloads)
 	}
 	machine.wantInstalled(t, "from the release", false)
+}
+
+func TestAssetTakesOverIdenticalVendoredBytes(t *testing.T) {
+	fx := newFixture(t)
+	fx.followOwnArchive("tool_{version}_linux_amd64.tar.gz")
+	root := fx.feed.cfg.Depot
+	source := filepath.Join(t.TempDir(), "local")
+	for i := 0; i < keepBuilds+1; i++ {
+		write(t, source, fmt.Sprintf("build %d", i))
+		_, err := depot.Vendor(root, source, "tool", depot.VendorOptions{})
+		check(t, err)
+	}
+	const body = "same bytes"
+	write(t, source, body)
+	vendored, err := depot.Vendor(root, source, "tool", depot.VendorOptions{})
+	check(t, err)
+	// age the timestamp so the client can observe the change of identity.
+	write(t, vendored.LatestPath, vendored.Short+".100\n")
+	machine := newClient(t, root, "tool")
+	machine.wantInstalled(t, body, true)
+
+	fx.publishOwnRelease("v2.0.13", 7, "tool_2.0.13_linux_amd64.tar.gz", pack(t, file("tool", body)))
+	check(t, fx.feed.Run())
+	fx.wantPublished("tool", publication{Version: "v2.0.13", Ref: "refs/tags/v2.0.13", AssetId: 7})
+	kept, err := os.ReadDir(filepath.Join(root, "tool", "builds"))
+	check(t, err)
+	if len(kept) != keepBuilds {
+		t.Errorf("takeover kept %d builds, want %d", len(kept), keepBuilds)
+	}
+	machine.wantInstalled(t, body, true)
+	check(t, fx.feed.Run())
+	if len(fx.downloads) != 1 {
+		t.Errorf("downloads are %v, want one", fx.downloads)
+	}
+	machine.wantInstalled(t, body, false)
 }
 
 func TestAssetIgnoresAForeignBuildRecord(t *testing.T) {
