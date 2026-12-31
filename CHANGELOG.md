@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.2.4
+
 CHANGE: **A v0.2.3 feed can skip updating `latest` and pruning when taking over identical bytes from the new `push vendor`. Upgrade the publisher first.** The older publisher can report success after replacing only the build record. See [taking over a vendored entry](docs/current/feed.md#taking-over-a-vendored-entry).
 
 FIX: `push list <name>` shows the short hash, time and message for vendored builds, and `push status` shows their message. Upgrading the client also fixes the display of existing builds without rewriting the depot.
